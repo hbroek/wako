@@ -187,11 +187,11 @@ func TestOAuthAuthorizeRequest(t *testing.T) {
 	j := e.login("alice")
 	rec = e.do("GET", "/_oauth/authorize?"+good, "", withJar(j))
 	page := expect(t, rec, 200)
-	if !strings.Contains(page, "Allow Mardo to sign in?") || !strings.Contains(page, "alice") || !strings.Contains(page, `data-client-id="`+e.client+`"`) ||
-		!strings.Contains(page, "<strong>read</strong>") || rec.Header().Get("Content-Security-Policy") == "" {
+	if !strings.Contains(page, "Connect Mardo") || !strings.Contains(page, "<strong>alice</strong>") || !strings.Contains(page, "127.0.0.1:9999") || !strings.Contains(page, "mardo.example") || !strings.Contains(page, `data-client-id="`+e.client+`"`) ||
+		!strings.Contains(page, "read access only") || rec.Header().Get("Content-Security-Policy") == "" {
 		t.Errorf("approval page:\n%s", page)
 	}
-	if got := expect(t, e.do("GET", "/_oauth/authorize?"+strings.Replace(good, "scope=read", "scope=read+write", 1), "", withJar(j)), 200); !strings.Contains(got, "read and change") {
+	if got := expect(t, e.do("GET", "/_oauth/authorize?"+strings.Replace(good, "scope=read", "scope=read+write", 1), "", withJar(j)), 200); !strings.Contains(got, "Create and change pages") {
 		t.Errorf("write scope not explained")
 	}
 

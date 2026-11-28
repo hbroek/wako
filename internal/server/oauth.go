@@ -431,10 +431,11 @@ func oauthParams(get func(string) string) oauthRequest {
 
 // oauthView is what the approval page shows.
 type oauthView struct {
-	ClientName, ClientURI, PolicyURI, LogoURI string
-	Request                                   oauthRequest
-	Write                                     bool
-	Scope                                     string
+	ClientName, ClientURI, ClientHost, PolicyURI, LogoURI string
+	RedirectHost                                          string // where the browser is sent afterwards
+	Request                                               oauthRequest
+	Write                                                 bool
+	Scope                                                 string
 }
 
 // check validates a request against the registered program. A problem with the
@@ -532,8 +533,15 @@ func (s *Server) oauthApprovePage(w http.ResponseWriter, r *http.Request) {
 	if c.HasLogo {
 		logo = s.u("_oauth", "logo", c.ID)
 	}
-	d.OAuth = &oauthView{ClientName: c.Name, ClientURI: c.URI, PolicyURI: c.PolicyURI, LogoURI: logo,
+	view := &oauthView{ClientName: c.Name, ClientURI: c.URI, PolicyURI: c.PolicyURI, LogoURI: logo,
 		Request: q, Write: hasScope(scope, "write"), Scope: scope}
+	if u, err := url.Parse(c.URI); err == nil {
+		view.ClientHost = u.Host
+	}
+	if u, err := url.Parse(q.RedirectURI); err == nil {
+		view.RedirectHost = u.Host
+	}
+	d.OAuth = view
 	w.Header().Set("Content-Security-Policy", pageCSP)
 	s.renderHTML(w, "oauth", d)
 }

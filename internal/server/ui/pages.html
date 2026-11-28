@@ -205,15 +205,16 @@
 <p class="hint">Without an account you can still read public spaces.</p>
 </main>{{template "bottom" .}}{{end}}
 
-{{define "oauth"}}{{template "top" .}}<main class="form">{{if .OAuth.LogoURI}}<p><img src="{{.OAuth.LogoURI}}" alt="" width="48" height="48" style="object-fit:contain"></p>{{end}}<h1>Allow {{.OAuth.ClientName}} to sign in?</h1>
-<p>{{.OAuth.ClientName}} asks to use your account <strong>{{.User}}</strong> on this site.</p>
-<ul class="plain"><li>{{if .OAuth.Write}}It may <strong>read and change</strong> what you may read and change. If you may only suggest changes, its changes are only suggestions.{{else}}It may <strong>read</strong> what you may read. It cannot change anything.{{end}}</li>
-<li>It cannot see your password, and it cannot manage your account or other people's.</li>
-<li>You can end its access at any time by signing out in the application, or by changing your password.</li></ul>
-{{if or .OAuth.ClientURI .OAuth.PolicyURI}}<p class="hint">About this application:{{if .OAuth.ClientURI}} <a href="{{.OAuth.ClientURI}}" rel="noopener noreferrer nofollow">its site</a>{{end}}{{if .OAuth.PolicyURI}} <a href="{{.OAuth.PolicyURI}}" rel="noopener noreferrer nofollow">its policy</a>{{end}}. These addresses were given by the application, not checked by this site.</p>{{end}}
+{{define "oauth"}}{{template "top" .}}<main class="form oauth">
+<h1>{{if .OAuth.LogoURI}}<img src="{{.OAuth.LogoURI}}" alt="" width="48" height="48">{{end}}Connect {{.OAuth.ClientName}}</h1>
+<p class="hint">Unverified app: the name and picture are what the app says about itself. Check that you are sent to <strong>{{.OAuth.RedirectHost}}</strong>.</p>
+<p><strong>{{.OAuth.ClientName}}</strong>{{if .OAuth.ClientHost}} (<a href="{{.OAuth.ClientURI}}" rel="noopener noreferrer nofollow">{{.OAuth.ClientHost}}</a>){{end}} wants to act for <strong>{{.User}}</strong> on this site. It will be able to:</p>
+<ul>{{if .OAuth.Write}}<li>Read the pages you may read</li>
+<li>Create and change pages where you may. If you may only suggest changes, its changes are only suggestions.</li>{{else}}<li>Read the pages you may read</li>
+<li>Not change anything: you are giving it read access only</li>{{end}}</ul>
+<p class="hint">It will never see your password and cannot manage your account or other people's. After you choose, you are sent back to {{.OAuth.RedirectHost}}. You can disconnect it at any time by signing out in {{.OAuth.ClientName}}, or by changing your password.{{if .OAuth.PolicyURI}} <a href="{{.OAuth.PolicyURI}}" rel="noopener noreferrer nofollow">Its privacy policy</a>.{{end}}</p>
 <form id="oauth" data-client-id="{{.OAuth.Request.ClientID}}" data-redirect-uri="{{.OAuth.Request.RedirectURI}}" data-challenge="{{.OAuth.Request.Challenge}}" data-method="{{.OAuth.Request.Method}}" data-state="{{.OAuth.Request.State}}" data-scope="{{.OAuth.Scope}}">
-<button class="primary" type="button" data-approve="1">Allow</button> <button type="button" data-approve="0">Deny</button> <span id="msg" role="status"></span></form>
-<p class="hint">After you decide, your browser goes back to {{.OAuth.ClientName}} on this computer.</p>
+<button class="primary big" type="button" data-approve="1">Allow</button> <button class="linkbtn" type="button" data-approve="0">Deny</button> <span id="msg" role="status"></span></form>
 </main>{{template "bottom" .}}{{end}}
 
 {{define "oautherror"}}{{template "top" .}}<main class="form"><h1>Cannot sign in</h1>
