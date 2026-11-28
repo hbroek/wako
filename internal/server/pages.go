@@ -453,8 +453,9 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request, sp *store.Spac
 		}
 		slug = r.Header.Get("Slug")
 	}
-	if !store.ValidSlug(slug) {
-		http.Error(w, "a valid slug is required", http.StatusBadRequest)
+	slug, ok := newPageSlug(slug, title, body)
+	if !ok {
+		http.Error(w, "a Slug header, or a title in the front matter, is needed to name the new page", http.StatusBadRequest)
 		return
 	}
 	if title == "" {

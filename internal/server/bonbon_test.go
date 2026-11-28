@@ -18,9 +18,17 @@ func TestBonbonDiscoveryFile(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 		t.Errorf("content type %q", ct)
 	}
-	var got map[string]string
-	if err := json.Unmarshal([]byte(body), &got); err != nil || got["urlSearch"] != "/_search" {
+	var got struct {
+		URLSearch string `json:"urlSearch"`
+		Mardo     struct {
+			NewPages []struct{ Name, Template string } `json:"newPages"`
+		} `json:"mardo"`
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil || got.URLSearch != "/_search" {
 		t.Errorf("bonbon.json = %q (%v)", body, err)
+	}
+	if len(got.Mardo.NewPages) != 1 || got.Mardo.NewPages[0].Name != "page" || !strings.HasPrefix(got.Mardo.NewPages[0].Template, "---\ntitle: \n") {
+		t.Errorf("newPages = %+v", got.Mardo.NewPages)
 	}
 	expect(t, e.do("POST", "/.well-known/bonbon.json", "{}"), 405)
 	expect(t, e.do("GET", "/.well-known/other.json", ""), 404)

@@ -113,6 +113,42 @@ var catalogMigrations = []string{
 	ALTER TABLE spaces ADD COLUMN ai_enabled INTEGER NOT NULL DEFAULT 0;`,
 	// A per-space switch for resized copies of pictures from other sites.
 	`ALTER TABLE spaces ADD COLUMN external_resize INTEGER NOT NULL DEFAULT 1;`,
+	// OAuth: programs (such as the Mardo markdown browser) that sign in on a
+	// person's behalf. Only hashes of codes and tokens are stored.
+	`CREATE TABLE oauth_clients(
+		client_id TEXT PRIMARY KEY,
+		secret_hash TEXT NOT NULL DEFAULT '',
+		name TEXT NOT NULL,
+		uri TEXT NOT NULL DEFAULT '',
+		logo_uri TEXT NOT NULL DEFAULT '',
+		policy_uri TEXT NOT NULL DEFAULT '',
+		redirect_uri TEXT NOT NULL,
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE oauth_codes(
+		code_hash TEXT PRIMARY KEY,
+		client_id TEXT NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		redirect_uri TEXT NOT NULL,
+		challenge TEXT NOT NULL,
+		scope TEXT NOT NULL,
+		expires_at INTEGER NOT NULL
+	);
+	CREATE TABLE oauth_grants(
+		id INTEGER PRIMARY KEY,
+		client_id TEXT NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		scope TEXT NOT NULL,
+		access_hash TEXT NOT NULL UNIQUE,
+		access_expires INTEGER NOT NULL,
+		refresh_hash TEXT NOT NULL UNIQUE,
+		prev_refresh_hash TEXT,       -- the previous refresh token, honoured briefly after rotation
+		prev_until INTEGER,
+		refresh_expires INTEGER NOT NULL,
+		created_at INTEGER NOT NULL
+	);
+	CREATE INDEX oauth_grants_user ON oauth_grants(user_id);
+	CREATE INDEX oauth_grants_prev ON oauth_grants(prev_refresh_hash);`,
 }
 
 // Open opens the catalog at dir/wako.db; spaces live under dir/spaces/.

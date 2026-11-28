@@ -37,6 +37,7 @@ type authState struct {
 	now           func() time.Time
 	perUser       *auth.Limiter // failures per (client address, user name)
 	perAddr       *auth.Limiter // failures per client address
+	perReg        *auth.Limiter // OAuth registrations per client address
 }
 
 // EnableAuth turns on sign-in, roles and the anonymous/private-space rules.
@@ -59,9 +60,10 @@ func (s *Server) EnableAuth(o AuthOptions) error {
 		return err
 	}
 	a := &authState{signer: signer, accessTTL: o.AccessTTL, refreshTTL: o.RefreshTTL, allowInsecure: o.AllowInsecure, now: o.Now,
-		perUser: auth.NewLimiter(5, 15*time.Minute), perAddr: auth.NewLimiter(30, 15*time.Minute)}
+		perUser: auth.NewLimiter(5, 15*time.Minute), perAddr: auth.NewLimiter(30, 15*time.Minute), perReg: auth.NewLimiter(20, time.Hour)}
 	a.perUser.SetClock(o.Now)
 	a.perAddr.SetClock(o.Now)
+	a.perReg.SetClock(o.Now)
 	s.auth = a
 	return nil
 }
@@ -93,6 +95,10 @@ func (s *Server) principal(r *http.Request) *principal {
 // Without sign-in enabled everyone is an administrator.
 func (s *Server) access(r *http.Request, sp *store.Space) Access {
 	a := s.rawAccess(r, sp)
+	// A program that was only allowed to read (OAuth scope "read") changes nothing.
+	if p := s.principal(r); p != nil && p.token != nil && p.token.ReadOnly {
+		return Access{Read: a.Read}
+	}
 	// A token that can only suggest never writes or manages anything, whatever its owner may do.
 	if p := s.principal(r); p != nil && p.token != nil && p.token.SuggestOnly && (a.Write || a.Suggest) {
 		return Access{Read: a.Read, Suggest: true}
@@ -139,7 +145,7 @@ func (s *Server) isAdmin(r *http.Request) bool {
 		return true
 	}
 	p := s.principal(r)
-	return p != nil && p.user.IsAdmin
+	return p != nil && p.user.IsAdmin && (p.token == nil || !p.token.ReadOnly)
 }
 
 // deny answers a request the caller may not make: 401 if they are not signed in
@@ -172,7 +178,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (*http.Req
 	// authentication, say) are none of our business and are ignored.
 	if h := r.Header.Get("Authorization"); len(h) >= 6 && strings.EqualFold(h[:6], "bearer") && (len(h) == 6 || h[6] == ' ') {
 		tok := strings.TrimSpace(h[6:])
-		u, t, err := s.st.LookupToken(auth.HashToken(tok))
+		u, t, err := s.bearerUser(tok)
 		if tok == "" || err != nil {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="wako", error="invalid_token"`)
 			http.Error(w, "invalid API token", http.StatusUnauthorized)
@@ -203,6 +209,19 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (*http.Req
 		return r, true
 	}
 	return r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)), true
+}
+
+// bearerUser finds who a Bearer token stands for: an API token made on the
+// Account page, or an OAuth access token that has not expired.
+func (s *Server) bearerUser(tok string) (*store.User, *store.APIToken, error) {
+	if strings.HasPrefix(tok, accessPrefix) {
+		u, g, err := s.st.LookupOAuthAccess(auth.HashToken(tok), s.auth.now())
+		if err != nil {
+			return nil, nil, err
+		}
+		return u, &store.APIToken{Name: g.Client, OAuth: true, ReadOnly: !hasScope(g.Scope, "write")}, nil
+	}
+	return s.st.LookupToken(auth.HashToken(tok))
 }
 
 // cookiePrincipal signs the caller in from cookies: a valid access token, or
@@ -371,7 +390,11 @@ func (s *Server) writeNote(r *http.Request, p *principal) string {
 		}
 	}
 	if p != nil && p.token != nil {
-		parts = append(parts, "via API token "+strconv.Quote(p.token.Name))
+		if p.token.OAuth {
+			parts = append(parts, "via "+strconv.Quote(p.token.Name)+" (signed in with OAuth)")
+		} else {
+			parts = append(parts, "via API token "+strconv.Quote(p.token.Name))
+		}
 	}
 	if n := clipRunes(strings.Join(strings.Fields(r.Header.Get("X-Wako-Note")), " "), 200); n != "" {
 		parts = append(parts, n)

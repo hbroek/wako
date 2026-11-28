@@ -301,6 +301,8 @@ type APIToken struct {
 	Name        string
 	CreatedAt   time.Time
 	SuggestOnly bool // the token can read and suggest, but never write directly, whatever its owner may do
+	OAuth       bool // an OAuth grant, not a token made on the Account page
+	ReadOnly    bool // an OAuth grant of the read scope only: it can read what its owner may, and change nothing
 }
 
 // CreateToken makes a token that has all of its owner's rights.

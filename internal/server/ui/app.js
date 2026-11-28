@@ -243,6 +243,20 @@
       if (r.ok) location.href = lf.dataset.next || base + '/'; else failure(r).then(function (m) { say(m, true); });
     });
   });
+  var of = $('#oauth');
+  if (of) {
+    var decide = function (approve) {
+      var d = of.dataset;
+      json('POST', base + '/_oauth/authorize', { client_id: d.clientId, redirect_uri: d.redirectUri, code_challenge: d.challenge,
+        code_challenge_method: d.method, state: d.state, scope: d.scope, response_type: 'code', approve: approve }).then(function (r) {
+        if (!r.ok) { failure(r).then(function (m) { say(m, true); }); return; }
+        r.json().then(function (o) { say(approve ? 'Allowed. Going back to the application…' : 'Denied. Going back…'); location.href = o.redirect; });
+      });
+    };
+    Array.prototype.forEach.call(of.querySelectorAll('button[data-approve]'), function (b) {
+      b.addEventListener('click', function () { decide(b.dataset.approve === '1'); });
+    });
+  }
   var pf = $('#pw');
   if (pf) pf.addEventListener('submit', function (e) {
     e.preventDefault();

@@ -46,12 +46,13 @@ type pageData struct {
 	Children        []link
 	Tree            treeCtx
 	CanWrite        bool
-	CanEdit         bool   // may edit, or at least suggest an edit
-	IsAdmin         bool   // server administrator
-	CanManage       bool   // administrator of this space
-	AuthOn          bool   // sign-in is enabled
-	User            string // signed-in user's name
-	Next            string // where to go after signing in
+	CanEdit         bool       // may edit, or at least suggest an edit
+	IsAdmin         bool       // server administrator
+	CanManage       bool       // administrator of this space
+	AuthOn          bool       // sign-in is enabled
+	User            string     // signed-in user's name
+	Next            string     // where to go after signing in
+	OAuth           *oauthView // the approval page for a program that wants to sign in
 	HasKids         bool
 	Assets          []assetView
 	Query           string

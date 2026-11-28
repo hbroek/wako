@@ -178,8 +178,9 @@ func (s *Server) suggest(w http.ResponseWriter, r *http.Request, sp *store.Space
 			}
 			slug = r.Header.Get("Slug")
 		}
-		if !store.ValidSlug(slug) {
-			http.Error(w, "a valid slug is required", http.StatusBadRequest)
+		var slugOK bool
+		if slug, slugOK = newPageSlug(slug, title, body); !slugOK {
+			http.Error(w, "a Slug header, or a title in the front matter, is needed to name the new page", http.StatusBadRequest)
 			return
 		}
 		target = strings.Trim(path+"/"+slug, "/")
@@ -218,7 +219,10 @@ func (s *Server) suggest(w http.ResponseWriter, r *http.Request, sp *store.Space
 	}
 	w.Header().Set("Location", s.proposalURL(sp, made.ID))
 	w.Header().Set("Content-Location", s.proposalURL(sp, made.ID))
-	writeJSON(w, http.StatusAccepted, s.proposalJSON(sp, made, false))
+	writeJSON(w, http.StatusAccepted, struct {
+		proposalJSON
+		Message string `json:"message"`
+	}{s.proposalJSON(sp, made, false), "Your change was sent to an editor."})
 }
 
 // ---- reviewing: /{space}/_proposals[/{id}[/{action}]] ----

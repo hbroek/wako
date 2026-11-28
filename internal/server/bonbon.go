@@ -44,7 +44,15 @@ func (s *Server) wellKnownBonbon(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodHead {
 		return
 	}
-	b, _ := json.Marshal(map[string]string{"urlSearch": s.u(searchPath)})
+	// "mardo.newPages" names what a Markdown editor offers as "New page here"
+	// and the text it starts from; which addresses may really get a new page
+	// is decided by the Allow header of each page, not by this file.
+	b, _ := json.Marshal(map[string]any{
+		"urlSearch": s.u(searchPath),
+		"mardo": map[string]any{"newPages": []map[string]string{
+			{"name": "page", "template": "---\ntitle: \nkeywords: []\n---\n\n"},
+		}},
+	})
 	w.Write(append(b, '\n'))
 }
 

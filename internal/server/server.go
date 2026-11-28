@@ -138,6 +138,10 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.resize(w, r)
 	case first == ".well-known" && rest == "bonbon.json":
 		s.wellKnownBonbon(w, r)
+	case first == ".well-known" && rest == "oauth-authorization-server":
+		s.wellKnownOAuth(w, r)
+	case first == "_oauth":
+		s.oauthRoute(w, r, rest)
 	case first == searchPath && rest == "":
 		s.siteSearch(w, r)
 	case first == "_mcp" && rest == "":
@@ -152,7 +156,9 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(first, "_"):
 		http.NotFound(w, r)
 	default:
-		if rest == "" && !strings.HasSuffix(r.URL.Path, "/") {
+		// Only a read is redirected to the address with the slash: a program that
+		// changes something must not be sent elsewhere (a 301 would turn a POST into a GET).
+		if rest == "" && !strings.HasSuffix(r.URL.Path, "/") && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			http.Redirect(w, r, r.URL.Path+"/", http.StatusMovedPermanently)
 			return
 		}
@@ -302,6 +308,52 @@ func markdownType(r *http.Request) bool {
 	}
 	mt, _, err := mime.ParseMediaType(ct)
 	return err == nil && (mt == "text/markdown" || mt == "text/x-markdown" || mt == "text/plain")
+}
+
+// slugFromTitle turns a page title into an address part: lower case, letters and
+// digits, single hyphens. It returns "" when the title leaves nothing usable.
+func slugFromTitle(title string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(title) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			dash = false
+		default:
+			if b.Len() > 0 && !dash {
+				b.WriteByte('-')
+				dash = true
+			}
+		}
+		if b.Len() >= 60 {
+			break
+		}
+	}
+	s := strings.Trim(b.String(), "-")
+	if !store.ValidSlug(s) {
+		return ""
+	}
+	return s
+}
+
+// newPageSlug chooses the address of a page that is being added: the slug the
+// client gave (a Slug header, or "slug" in a JSON body), else one made from the
+// title in the front matter, else from the first heading. ok is false when none
+// can be made.
+func newPageSlug(given, title, body string) (string, bool) {
+	if given != "" {
+		return given, store.ValidSlug(given)
+	}
+	if title == "" {
+		if meta, _ := render.FrontMatter(body); meta["title"] != "" {
+			title = meta["title"]
+		} else {
+			title = render.Title(body)
+		}
+	}
+	s := slugFromTitle(title)
+	return s, s != ""
 }
 
 func titleFor(body, path string) string {
