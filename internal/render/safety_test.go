@@ -255,3 +255,14 @@ func FuzzRewriteImageRefKeepsTheTextSafe(f *testing.F) {
 		}
 	})
 }
+
+// A name that is not valid UTF-8 (found by the fuzzer) is refused, not a panic.
+func TestRewriteImageRefRefusesANameThatIsNotText(t *testing.T) {
+	src := "![a](\x80)"
+	if out, ok := RewriteImageDest(src, "\x80", "x.png"); ok || out != src {
+		t.Errorf("dest: got %q, %v", out, ok)
+	}
+	if out, _ := RewriteImageRef(src, "\x80", "x.png"); out != src {
+		t.Errorf("ref: got %q", out)
+	}
+}

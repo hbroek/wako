@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	kanban "github.com/hbroek/goldmark-kanban"
 	"github.com/microcosm-cc/bluemonday"
@@ -451,6 +452,11 @@ func rewriteImage(src, oldName, newName string, refs func(string) []string) (str
 		}
 	}
 
+	// The patterns below need valid UTF-8 (a stray byte makes regexp panic); a
+	// name that is not text cannot be found by them, so the rewrite is refused.
+	if !utf8.ValidString(oldName) {
+		return src, false
+	}
 	old := regexp.QuoteMeta(oldName)
 	title := `(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?`
 	size := `(?:[?#][wh]=?[0-9]{2,4})?`
