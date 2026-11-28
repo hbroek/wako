@@ -21,6 +21,10 @@ A task list is an ordinary list whose items start with `[ ]` or `[x]`. Wako show
 - [ ] Headlamp
 - [ ] Map (see the [trail guide](trips/summit-trail))
 
-Edit this page and change `[ ]` to `[x]`. The **History** page shows exactly what changed.
+In your own wako, you tick a box by editing the page and changing `[ ]` to `[x]`; the **History** page then shows exactly what changed.
 
 Back to the [welcome page](welcome).
+
+---
+
+*This is the read-only demo of [wako](https://wako.henryvandenbroek.com/). Back to the [wako landing page](https://wako.henryvandenbroek.com/) · [wako on GitHub](https://github.com/hbroek/wako)*

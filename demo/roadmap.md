@@ -27,3 +27,7 @@ The plan for the next quarter, with the day-to-day work on the [project board](b
 | Search | The wiki grows, so finding things matters most |
 
 Back to the [welcome page](welcome).
+
+---
+
+*This is the read-only demo of [wako](https://wako.henryvandenbroek.com/). Back to the [wako landing page](https://wako.henryvandenbroek.com/) · [wako on GitHub](https://github.com/hbroek/wako)*

@@ -28,3 +28,7 @@ A link to a page that does not exist yet shows in red and leads to a "create thi
 
 - <hello@example.com>
 - Jump within a page: [Links to the outside](#links-to-the-outside)
+
+---
+
+*This is the read-only demo of [wako](https://wako.henryvandenbroek.com/). Back to the [wako landing page](https://wako.henryvandenbroek.com/) · [wako on GitHub](https://github.com/hbroek/wako)*

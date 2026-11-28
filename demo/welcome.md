@@ -11,7 +11,7 @@ updated: 2026-11-27
 
 > **This is a read-only demo.** You can look around, search and read the Markdown behind every page, but nothing here can be changed. To edit pages, [run your own wako](https://github.com/hbroek/wako#run-it).
 
-This space shows what a **wako** wiki can do. Everything here is ordinary Markdown: open any page, press **Edit**, and compare what you see with what is written.
+This space shows what a **wako** wiki can do. Everything here is ordinary Markdown: open any page, use the **Markdown** button, and compare what you see with what is written.
 
 *Page owner:* {{page.owner}} · *Status:* {{page.status}} · *Space:* {{page.space}} · *Path:* `{{page.path}}`
 
@@ -35,6 +35,10 @@ This space shows what a **wako** wiki can do. Everything here is ordinary Markdo
 
 - [x] Read this page
 - [ ] Open the [project board](board)
-- [ ] Press **Edit** on any page and change something
-- [ ] Look at the page **History** and the **Backlinks**
+- [ ] Press **Markdown** on any page to see the text behind it
+- [ ] Look at the "Linked from" list at the bottom of a page
 - [ ] Search for the word `summit`
+
+---
+
+*This is the read-only demo of [wako](https://wako.henryvandenbroek.com/). Back to the [wako landing page](https://wako.henryvandenbroek.com/) · [wako on GitHub](https://github.com/hbroek/wako)*

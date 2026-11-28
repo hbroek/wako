@@ -26,3 +26,7 @@ The whole page is a board: each `##` heading is a column and each task is a card
 - [x] Kanban boards
 - [x] Docker image
 - [x] MIT license
+
+---
+
+*This is the read-only demo of [wako](https://wako.henryvandenbroek.com/). Back to the [wako landing page](https://wako.henryvandenbroek.com/) · [wako on GitHub](https://github.com/hbroek/wako)*

@@ -8,3 +8,7 @@ Pages form a tree: this page has two pages below it, shown in the page tree on t
 Moving a page, or its whole subtree, keeps every link working.
 
 Back to the [welcome page](welcome).
+
+---
+
+*This is the read-only demo of [wako](https://wako.henryvandenbroek.com/). Back to the [wako landing page](https://wako.henryvandenbroek.com/) · [wako on GitHub](https://github.com/hbroek/wako)*

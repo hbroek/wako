@@ -30,3 +30,7 @@ Tables are plain pipes. A colon in the divider line sets the alignment.
 | Q4 | 3,100 |
 
 Back to the [welcome page](welcome).
+
+---
+
+*This is the read-only demo of [wako](https://wako.henryvandenbroek.com/). Back to the [wako landing page](https://wako.henryvandenbroek.com/) · [wako on GitHub](https://github.com/hbroek/wako)*

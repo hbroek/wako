@@ -38,3 +38,7 @@ To show a macro without filling it in, put a backslash in front of it: \{{page.t
 Values are always plain text, so a value like `**bold** [x](http://evil)` can never turn into markup.
 
 Back to the [welcome page](welcome).
+
+---
+
+*This is the read-only demo of [wako](https://wako.henryvandenbroek.com/). Back to the [wako landing page](https://wako.henryvandenbroek.com/) · [wako on GitHub](https://github.com/hbroek/wako)*

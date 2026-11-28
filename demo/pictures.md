@@ -35,3 +35,7 @@ A picture on another site can be shown at a smaller size too. Wako fetches it, k
 ```
 
 Back to the [welcome page](welcome).
+
+---
+
+*This is the read-only demo of [wako](https://wako.henryvandenbroek.com/). Back to the [wako landing page](https://wako.henryvandenbroek.com/) · [wako on GitHub](https://github.com/hbroek/wako)*
