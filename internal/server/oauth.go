@@ -125,6 +125,48 @@ func (s *Server) wellKnownOAuth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// wellKnownResource serves the description of the MCP endpoint as an OAuth
+// protected resource (RFC 9728), which tells a connector such as Claude's where
+// to sign in. It is answered at /.well-known/oauth-protected-resource and, as
+// the RFC says for a resource with a path, at ...-resource/_mcp.
+func (s *Server) wellKnownResource(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.auth == nil {
+		http.NotFound(w, r)
+		return
+	}
+	h := w.Header()
+	h.Set("Cache-Control", "public, max-age=300")
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
+	h.Set("Vary", "Host")
+	if r.Method == http.MethodHead {
+		h.Set("Content-Type", "application/json; charset=utf-8")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"resource":                 s.issuer(r) + "/_mcp",
+		"authorization_servers":    []string{s.issuer(r)},
+		"scopes_supported":         []string{"read", "write"},
+		"bearer_methods_supported": []string{"header"},
+		"resource_name":            "wako",
+	})
+}
+
+// bearerChallenge is the WWW-Authenticate value for a 401. On the MCP endpoint it
+// also names the resource description, so a connector can find where to sign in.
+func (s *Server) bearerChallenge(r *http.Request, extra string) string {
+	c := `Bearer realm="wako"` + extra
+	if strings.HasSuffix(r.URL.Path, "/_mcp") && s.auth != nil {
+		c += `, resource_metadata="` + s.issuer(r) + `/.well-known/oauth-protected-resource/_mcp"`
+	}
+	return c
+}
+
 // ---- helpers ----
 
 func oauthError(w http.ResponseWriter, status int, code, desc string) {
@@ -189,9 +231,42 @@ func loopbackRedirect(raw string) (*url.URL, bool) {
 	return u, true
 }
 
-// sameRedirect compares a redirect with the one that was registered. The port
-// may differ (RFC 8252 section 7.3): a program takes any free port.
+// oauthWebRedirects are the https addresses, besides this computer, that a
+// program may register: the callbacks of Claude's connectors, which sign in from
+// Anthropic's servers and so cannot use a local address. They are matched
+// exactly. Letting any site register any https address would let it ask people
+// for consent in wako's name, so more can only be added by the server's owner
+// (-oauth-redirects).
+var oauthWebRedirects = []string{
+	"https://claude.ai/api/mcp/auth_callback",
+	"https://claude.com/api/mcp/auth_callback",
+}
+
+// allowedRedirect reports whether raw may be registered as a redirect address.
+func (s *Server) allowedRedirect(raw string) bool {
+	if _, ok := loopbackRedirect(raw); ok {
+		return true
+	}
+	for _, a := range oauthWebRedirects {
+		if raw == a {
+			return true
+		}
+	}
+	for _, a := range s.OAuthRedirects {
+		if raw == a {
+			return true
+		}
+	}
+	return false
+}
+
+// sameRedirect compares a redirect with the one that was registered. For an
+// address on this computer the port may differ (RFC 8252 section 7.3): a
+// program takes any free port. Any other address must be identical.
 func sameRedirect(registered, got string) bool {
+	if _, local := loopbackRedirect(registered); !local {
+		return registered == got
+	}
 	a, ok1 := loopbackRedirect(registered)
 	b, ok2 := loopbackRedirect(got)
 	return ok1 && ok2 && a.Hostname() == b.Hostname() && a.Path == b.Path && a.RawQuery == b.RawQuery
@@ -265,11 +340,11 @@ func (s *Server) oauthRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(in.RedirectURIs) != 1 {
-		oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", "give exactly one redirect URI, an address on this computer such as http://127.0.0.1:8765/callback")
+		oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", "give exactly one redirect URI, such as http://127.0.0.1:8765/callback")
 		return
 	}
-	if _, ok := loopbackRedirect(in.RedirectURIs[0]); !ok {
-		oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", "the redirect URI must be http://127.0.0.1:PORT/PATH (or [::1]), an address on this computer")
+	if !s.allowedRedirect(in.RedirectURIs[0]) {
+		oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", "the redirect URI must be http://127.0.0.1:PORT/PATH (or [::1]), an address on this computer, or a callback this server allows")
 		return
 	}
 	for _, g := range in.GrantTypes {

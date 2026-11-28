@@ -180,7 +180,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (*http.Req
 		tok := strings.TrimSpace(h[6:])
 		u, t, err := s.bearerUser(tok)
 		if tok == "" || err != nil {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="wako", error="invalid_token"`)
+			w.Header().Set("WWW-Authenticate", s.bearerChallenge(r, `, error="invalid_token"`))
 			http.Error(w, "invalid API token", http.StatusUnauthorized)
 			return r, false
 		}

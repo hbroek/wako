@@ -120,6 +120,7 @@ func serve(cfg *config.Config) int {
 
 	wiki := server.New(st, cfg.BasePath)
 	wiki.Logger, wiki.AccessLog = log, cfg.AccessLog
+	wiki.OAuthRedirects = cfg.OAuthRedirects
 	wiki.SiteName, wiki.LogoFile, wiki.MaxUpload, wiki.PublicURL = cfg.SiteName, cfg.Logo, cfg.MaxUpload<<20, cfg.PublicURL
 	wiki.MaxImport = cfg.MaxImport << 20
 	wiki.AllowedHosts = cfg.AllowedHosts

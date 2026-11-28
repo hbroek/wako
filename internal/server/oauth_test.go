@@ -526,10 +526,11 @@ func TestOAuthLogoIsFetchedOnceAndKept(t *testing.T) {
 		t.Error("no address, yet a logo")
 	}
 	// Private addresses are never contacted when the server is as it is in use.
-	e.srv.allowPrivateFetch = false
-	e.srv.resizeHTTP().CloseIdleConnections() // the check is made when connecting
+	// A fresh server is used: one that has just fetched keeps its connection for
+	// a moment, and the check is made when connecting.
+	fresh := newOAuthEnv(t)
 	before := hits
-	if mime, _ := e.srv.fetchLogo(ctx, site.URL+"/logo.png"); mime != "" || hits != before {
+	if mime, _ := fresh.srv.fetchLogo(ctx, site.URL+"/logo.png"); mime != "" || hits != before {
 		t.Errorf("a private address was fetched (%d hits)", hits-before)
 	}
 }
@@ -577,4 +578,102 @@ func TestOAuthApprovalPageShowsTheKeptLogo(t *testing.T) {
 	if page := expect(t, e.do("GET", "/_oauth/authorize?"+q, "", withJar(j)), 200); strings.Contains(page, "/_oauth/logo/") {
 		t.Error("a logo for a client without one")
 	}
+}
+
+const claudeCallback = "https://claude.ai/api/mcp/auth_callback"
+
+func TestOAuthRegistrationOfAWebConnector(t *testing.T) {
+	a := newAuthEnv(t)
+	reg := func(redirect string) int {
+		return a.do("POST", "/_oauth/register", `{"client_name":"Claude","redirect_uris":["`+redirect+`"],"token_endpoint_auth_method":"none"}`, asJSON).Code
+	}
+	// Claude's callbacks are accepted; any other https address is not.
+	if c := reg(claudeCallback); c != 201 {
+		t.Errorf("claude.ai: %d", c)
+	}
+	if c := reg("https://claude.com/api/mcp/auth_callback"); c != 201 {
+		t.Errorf("claude.com: %d", c)
+	}
+	for _, bad := range []string{"https://evil.example/api/mcp/auth_callback", "https://claude.ai/other", "https://claude.ai/api/mcp/auth_callback?x=1",
+		"http://claude.ai/api/mcp/auth_callback", "https://claude.ai.evil.example/api/mcp/auth_callback"} {
+		if c := reg(bad); c != 400 {
+			t.Errorf("%s: %d", bad, c)
+		}
+	}
+	// The server's owner can add more, exactly.
+	a.srv.OAuthRedirects = []string{"https://chat.example/cb"}
+	if c := reg("https://chat.example/cb"); c != 201 {
+		t.Errorf("configured: %d", c)
+	}
+	if c := reg("https://chat.example/cb2"); c != 400 {
+		t.Errorf("configured, other path: %d", c)
+	}
+	// A registered web address has to match exactly; there is no free port.
+	if !sameRedirect(claudeCallback, claudeCallback) || sameRedirect(claudeCallback, claudeCallback+"?a=1") || sameRedirect(claudeCallback, "https://claude.ai:444/api/mcp/auth_callback") {
+		t.Error("sameRedirect for a web address")
+	}
+}
+
+func TestOAuthSignInFromAWebConnectorAndUseOfMCP(t *testing.T) {
+	e := newOAuthEnv(t)
+	rec := e.do("POST", "/_oauth/register", `{"client_name":"Claude","redirect_uris":["`+claudeCallback+`"],"token_endpoint_auth_method":"none","scope":"read write"}`, asJSON)
+	client := decode(t, rec)["client_id"].(string)
+	j := e.login("alice")
+	// The approval page says where the browser goes afterwards.
+	q := "client_id=" + client + "&redirect_uri=" + url.QueryEscape(claudeCallback) + "&response_type=code&code_challenge=" + challengeOf(verifier) +
+		"&code_challenge_method=S256&state=s1&scope=read+write&resource=" + url.QueryEscape("http://localhost:8888/_mcp")
+	if page := expect(t, e.do("GET", "/_oauth/authorize?"+q, "", withJar(j)), 200); !strings.Contains(page, "<strong>claude.ai</strong>") {
+		t.Errorf("approval page:\n%s", page)
+	}
+	rec = e.do("POST", "/_oauth/authorize", `{"client_id":"`+client+`","redirect_uri":"`+claudeCallback+`","code_challenge":"`+challengeOf(verifier)+
+		`","code_challenge_method":"S256","state":"s1","scope":"read write","response_type":"code","approve":true}`, asJSON, withJar(j), withCSRF(j))
+	u, _ := url.Parse(decode(t, rec)["redirect"].(string))
+	if u == nil || u.Host != "claude.ai" || u.Path != "/api/mcp/auth_callback" || u.Query().Get("code") == "" || u.Query().Get("state") != "s1" {
+		t.Fatalf("redirect %v", u)
+	}
+	rec = e.do("POST", "/_oauth/token", form("grant_type", "authorization_code", "client_id", client, "code", u.Query().Get("code"),
+		"redirect_uri", claudeCallback, "code_verifier", verifier, "resource", "http://localhost:8888/_mcp"), asForm)
+	if rec.Code != 200 {
+		t.Fatalf("token: %d %s", rec.Code, rec.Body.String())
+	}
+	access := decode(t, rec)["access_token"].(string)
+
+	// The MCP endpoint takes that token, and the tools act with alice's rights.
+	call := func(tok, body string) *httptest.ResponseRecorder {
+		return e.do("POST", "/_mcp", body, header("Content-Type", "application/json"), bearer(tok))
+	}
+	if rec := call(access, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`); rec.Code != 200 || !strings.Contains(rec.Body.String(), "get_page") {
+		t.Errorf("tools/list: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = call(access, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_page","arguments":{"space":"docs","path":"page"}}}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") {
+		t.Errorf("get_page: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestMCPAnnouncesWhereToSignIn(t *testing.T) {
+	a := newAuthEnv(t)
+	// No token: 401 with the address of the resource description.
+	rec := a.do("POST", "/_mcp", `{}`, header("Content-Type", "application/json"))
+	if want := `resource_metadata="http://localhost:8888/.well-known/oauth-protected-resource/_mcp"`; rec.Code != 401 || !strings.Contains(rec.Header().Get("WWW-Authenticate"), want) {
+		t.Errorf("no token: %d %q", rec.Code, rec.Header().Get("WWW-Authenticate"))
+	}
+	rec = a.do("POST", "/_mcp", `{}`, header("Content-Type", "application/json"), bearer("wako_oat_unknown"))
+	if h := rec.Header().Get("WWW-Authenticate"); rec.Code != 401 || !strings.Contains(h, "invalid_token") || !strings.Contains(h, "resource_metadata=") {
+		t.Errorf("bad token: %d %q", rec.Code, h)
+	}
+	// Other addresses keep the plain challenge.
+	if h := a.do("GET", "/_api/me", "").Header().Get("WWW-Authenticate"); strings.Contains(h, "resource_metadata") {
+		t.Errorf("other challenge: %q", h)
+	}
+	// The description, at both addresses the RFC allows.
+	for _, p := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/_mcp"} {
+		rec := a.do("GET", p, "")
+		m := decode(t, rec)
+		if rec.Code != 200 || m["resource"] != "http://localhost:8888/_mcp" || !contains(m["authorization_servers"], "http://localhost:8888") || !contains(m["scopes_supported"], "write") {
+			t.Errorf("%s: %d %v", p, rec.Code, m)
+		}
+	}
+	expect(t, a.do("POST", "/.well-known/oauth-protected-resource", ""), 405)
+	expect(t, newEnv(t).do("GET", "/.well-known/oauth-protected-resource", ""), 404) // sign-in off
 }

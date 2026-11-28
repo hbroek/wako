@@ -51,7 +51,10 @@ type Server struct {
 	TrustedProxies []netip.Prefix // whose X-Forwarded-* headers are believed; nil means loopback only
 	AllowedHosts   []string       // names served when sign-in is off, besides local ones
 
-	PublicURL string // scheme://host the site is reached at, for feed links; derived from the request if empty
+	// OAuthRedirects are extra https addresses (exact) that a program may register
+	// as its redirect, beside the built-in ones for Claude (see oauthWebRedirects).
+	OAuthRedirects []string
+	PublicURL      string // scheme://host the site is reached at, for feed links; derived from the request if empty
 
 	AI     ai.Provider   // the language model behind "ask" and "draft"; nil: off
 	aiLim  *auth.Limiter // AI requests per user per hour
@@ -140,6 +143,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.wellKnownBonbon(w, r)
 	case first == ".well-known" && rest == "oauth-authorization-server":
 		s.wellKnownOAuth(w, r)
+	case first == ".well-known" && (rest == "oauth-protected-resource" || rest == "oauth-protected-resource/_mcp"):
+		s.wellKnownResource(w, r)
 	case first == "_oauth":
 		s.oauthRoute(w, r, rest)
 	case first == searchPath && rest == "":

@@ -5,6 +5,18 @@ import (
 	"time"
 )
 
+func TestOAuthRedirectsFlag(t *testing.T) {
+	c, err := Parse([]string{"-oauth-redirects", "https://a.example/cb, https://b.example/cb"})
+	if err != nil || len(c.OAuthRedirects) != 2 || c.OAuthRedirects[1] != "https://b.example/cb" {
+		t.Fatalf("%v %v", c, err)
+	}
+	for _, bad := range []string{"http://a.example/cb", "a.example/cb", "https://a.example/cb#x", "https://u:p@a.example/cb"} {
+		if _, err := Parse([]string{"-oauth-redirects", bad}); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
 func TestParseDuration(t *testing.T) {
 	for in, want := range map[string]time.Duration{
 		"15m": 15 * time.Minute, "7d": 7 * 24 * time.Hour, "1d": 24 * time.Hour, "36h": 36 * time.Hour, "0.5d": 12 * time.Hour, "90s": 90 * time.Second,

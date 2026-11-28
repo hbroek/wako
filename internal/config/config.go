@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -35,6 +36,7 @@ type Config struct {
 
 	RevisionWindow time.Duration // saves by one author closer together than this are one revision
 	RevisionKeep   int           // revisions kept per page; 0 keeps them all
+	OAuthRedirects []string      // extra https redirect addresses programs may register
 	PublicURL      string        // scheme://host the site is reached at, for feed links
 	MaxImport      int64         // largest import (a zip) in MiB
 
@@ -129,6 +131,8 @@ func Parse(args []string) (*Config, error) {
 	fs.StringVar(&c.TLSCert, "tls-cert", env("WAKO_TLS_CERT", ""), "certificate file: serve HTTPS directly")
 	fs.StringVar(&c.TLSKey, "tls-key", env("WAKO_TLS_KEY", ""), "private key file for --tls-cert")
 	fs.Int64Var(&c.MaxImport, "max-import-mb", envInt("WAKO_MAX_IMPORT_MB", 256), "largest zip a space import accepts, in MiB")
+	var redirects string
+	fs.StringVar(&redirects, "oauth-redirects", env("WAKO_OAUTH_REDIRECTS", ""), "comma-separated https callback addresses, besides Claude's, that programs may register for OAuth sign-in")
 	fs.StringVar(&c.PublicURL, "public-url", env("WAKO_PUBLIC_URL", ""), "scheme://host the site is reached at, e.g. https://wiki.example.com (for feed links behind a proxy)")
 	fs.StringVar(&c.AIProvider, "ai-provider", env("WAKO_AI_PROVIDER", ""), `language model service for "ask the wiki" and page drafts: "anthropic", "openai" (any OpenAI-compatible service, such as a local Ollama) or empty for off`)
 	fs.StringVar(&c.AIKey, "ai-key", env("WAKO_AI_KEY", ""), "API key of that service (prefer the WAKO_AI_KEY environment variable: a flag shows in the process list)")
@@ -184,6 +188,15 @@ func Parse(args []string) (*Config, error) {
 		if h = strings.TrimSpace(h); h != "" {
 			c.AllowedHosts = append(c.AllowedHosts, h)
 		}
+	}
+	for _, a := range strings.Split(redirects, ",") {
+		if a = strings.TrimSpace(a); a == "" {
+			continue
+		}
+		if u, err := url.Parse(a); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
+			return nil, fmt.Errorf("oauth-redirects: %q is not an https address without a fragment", a)
+		}
+		c.OAuthRedirects = append(c.OAuthRedirects, a)
 	}
 	if c.ImageMode != "compact" && c.ImageMode != "original" {
 		return nil, fmt.Errorf(`image-mode must be "compact" or "original", not %q`, c.ImageMode)

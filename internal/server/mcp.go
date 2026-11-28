@@ -32,12 +32,12 @@ func (s *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 	if s.auth != nil {
 		p := s.principal(r)
 		if p == nil {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="wako"`)
-			http.Error(w, "authentication required: send an API token as a Bearer token", http.StatusUnauthorized)
+			w.Header().Set("WWW-Authenticate", s.bearerChallenge(r, ""))
+			http.Error(w, "authentication required: send an API token or an OAuth access token as a Bearer token", http.StatusUnauthorized)
 			return
 		}
 		if p.token == nil {
-			http.Error(w, "use an API token (Authorization: Bearer ...), not a browser session", http.StatusForbidden)
+			http.Error(w, "use a token (Authorization: Bearer ...), not a browser session", http.StatusForbidden)
 			return
 		}
 	}
