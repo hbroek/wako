@@ -1,10 +1,17 @@
 package server
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -74,6 +81,10 @@ func (s *Server) oauthRoute(w http.ResponseWriter, r *http.Request, name string)
 	case "revoke":
 		s.oauthRevoke(w, r)
 	default:
+		if id, ok := strings.CutPrefix(name, "logo/"); ok {
+			s.oauthLogo(w, r, id)
+			return
+		}
 		http.NotFound(w, r)
 	}
 }
@@ -296,6 +307,7 @@ func (s *Server) oauthRegister(w http.ResponseWriter, r *http.Request) {
 		URI: httpsURL(in.ClientURI), LogoURI: httpsURL(in.LogoURI), PolicyURI: httpsURL(in.PolicyURI),
 		RedirectURI: in.RedirectURIs[0],
 	}
+	c.LogoType, c.LogoData = s.fetchLogo(r.Context(), c.LogoURI)
 	resp := map[string]any{
 		"client_id": c.ID, "client_id_issued_at": time.Now().Unix(), "client_name": c.Name,
 		"redirect_uris": []string{c.RedirectURI}, "grant_types": []string{"authorization_code", "refresh_token"},
@@ -328,6 +340,80 @@ func (s *Server) oauthRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusCreated, resp)
+}
+
+// logoMax is the most bytes of a logo that are kept, and logoSide the most
+// pixels it may have along a side. A person looks at it for a moment.
+const (
+	logoMax  = 128 << 10
+	logoSide = 2048
+	logoWait = 5 * time.Second
+)
+
+// fetchLogo reads a program's logo once, at registration, and returns it for
+// keeping ("" when there is none that can be used). It uses the same careful
+// fetcher as resized pictures: no private addresses, a short time, a size limit.
+// Only PNG, JPEG and GIF are kept, judged by the bytes and not by the
+// name or the type the other site claims; SVG is not, since it can carry script.
+// The approval page then shows the kept copy, so opening it never makes the
+// browser contact the program's site.
+func (s *Server) fetchLogo(ctx context.Context, raw string) (mime string, data []byte) {
+	if raw == "" {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, logoWait)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	if err != nil {
+		return "", nil
+	}
+	req.Header.Set("Accept", "image/png, image/jpeg, image/gif")
+	req.Header.Set("User-Agent", "wako")
+	resp, err := s.resizeHTTP().Do(req)
+	if err != nil {
+		return "", nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", nil
+	}
+	data, err = io.ReadAll(io.LimitReader(resp.Body, logoMax+1))
+	if err != nil || len(data) > logoMax || len(data) == 0 {
+		return "", nil
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > logoSide || cfg.Height > logoSide {
+		return "", nil
+	}
+	switch format {
+	case "png", "jpeg", "gif":
+		return "image/" + format, data
+	}
+	return "", nil
+}
+
+// oauthLogo serves the kept copy of a program's logo. It is public (a program's
+// name and logo are not secret, and the approval page is the only place that
+// links to it) and carries nothing that could run.
+func (s *Server) oauthLogo(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	mime, data, err := s.st.OAuthLogo(id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", mime)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cache-Control", "public, max-age=86400")
+	h.Set("Content-Length", strconv.Itoa(len(data)))
+	if r.Method == http.MethodGet {
+		w.Write(data)
+	}
 }
 
 // ---- authorization (RFC 6749, RFC 7636) ----
@@ -442,7 +528,11 @@ func (s *Server) oauthApprovePage(w http.ResponseWriter, r *http.Request) {
 	if q.RedirectURI == "" {
 		q.RedirectURI = c.RedirectURI
 	}
-	d.OAuth = &oauthView{ClientName: c.Name, ClientURI: c.URI, PolicyURI: c.PolicyURI, LogoURI: c.LogoURI,
+	logo := ""
+	if c.HasLogo {
+		logo = s.u("_oauth", "logo", c.ID)
+	}
+	d.OAuth = &oauthView{ClientName: c.Name, ClientURI: c.URI, PolicyURI: c.PolicyURI, LogoURI: logo,
 		Request: q, Write: hasScope(scope, "write"), Scope: scope}
 	w.Header().Set("Content-Security-Policy", pageCSP)
 	s.renderHTML(w, "oauth", d)

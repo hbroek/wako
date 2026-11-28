@@ -24,6 +24,12 @@ type OAuthClient struct {
 	PolicyURI   string
 	RedirectURI string
 	CreatedAt   time.Time
+
+	// LogoType and LogoData are a copy of the logo, kept when the client is
+	// created. GetOAuthClient says only whether there is one (HasLogo).
+	LogoType string
+	LogoData []byte
+	HasLogo  bool
 }
 
 // OAuthCode is an approval that has not been traded for tokens yet.
@@ -68,8 +74,8 @@ func (s *Store) CreateOAuthClient(c *OAuthClient) error {
 			return ErrTooMany
 		}
 	}
-	_, err := s.catalog.Exec(`INSERT INTO oauth_clients(client_id, secret_hash, name, uri, logo_uri, policy_uri, redirect_uri, created_at) VALUES(?,?,?,?,?,?,?,?)`,
-		c.ID, c.SecretHash, c.Name, c.URI, c.LogoURI, c.PolicyURI, c.RedirectURI, time.Now().Unix())
+	_, err := s.catalog.Exec(`INSERT INTO oauth_clients(client_id, secret_hash, name, uri, logo_uri, policy_uri, redirect_uri, created_at, logo_type, logo_data) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		c.ID, c.SecretHash, c.Name, c.URI, c.LogoURI, c.PolicyURI, c.RedirectURI, time.Now().Unix(), c.LogoType, c.LogoData)
 	return err
 }
 
@@ -79,8 +85,8 @@ var ErrTooMany = errors.New("too many")
 func (s *Store) GetOAuthClient(id string) (*OAuthClient, error) {
 	var c OAuthClient
 	var ts int64
-	err := s.catalog.QueryRow(`SELECT client_id, secret_hash, name, uri, logo_uri, policy_uri, redirect_uri, created_at FROM oauth_clients WHERE client_id = ?`, id).
-		Scan(&c.ID, &c.SecretHash, &c.Name, &c.URI, &c.LogoURI, &c.PolicyURI, &c.RedirectURI, &ts)
+	err := s.catalog.QueryRow(`SELECT client_id, secret_hash, name, uri, logo_uri, policy_uri, redirect_uri, created_at, logo_type <> '' FROM oauth_clients WHERE client_id = ?`, id).
+		Scan(&c.ID, &c.SecretHash, &c.Name, &c.URI, &c.LogoURI, &c.PolicyURI, &c.RedirectURI, &ts, &c.HasLogo)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -89,6 +95,15 @@ func (s *Store) GetOAuthClient(id string) (*OAuthClient, error) {
 	}
 	c.CreatedAt = time.Unix(ts, 0)
 	return &c, nil
+}
+
+// OAuthLogo returns the kept copy of a client's logo.
+func (s *Store) OAuthLogo(id string) (mime string, data []byte, err error) {
+	err = s.catalog.QueryRow(`SELECT logo_type, logo_data FROM oauth_clients WHERE client_id = ? AND logo_type <> ''`, id).Scan(&mime, &data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil, ErrNotFound
+	}
+	return mime, data, err
 }
 
 func (s *Store) CreateOAuthCode(codeHash string, c OAuthCode, expires time.Time) error {

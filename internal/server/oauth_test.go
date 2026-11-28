@@ -1,9 +1,13 @@
 package server
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -471,4 +475,106 @@ func TestOAuthTokensDoNotManageAccounts(t *testing.T) {
 	// Tokens and passwords are managed from a browser session only.
 	expect(t, e.do("POST", "/_api/tokens", `{"name":"x"}`, asJSON, tok), 403)
 	expect(t, e.do("PUT", "/_api/me", `{"current_password":"password-of-alice","new_password":"another-password"}`, asJSON, tok), 403)
+}
+
+// squarePNG makes a small PNG picture.
+func squarePNG(t *testing.T, side int) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, side, side))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestOAuthLogoIsFetchedOnceAndKept(t *testing.T) {
+	good := squarePNG(t, 16)
+	hits := 0
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		switch r.URL.Path {
+		case "/logo.png":
+			w.Header().Set("Content-Type", "text/html") // the claimed type does not matter
+			w.Write(good)
+		case "/big.png":
+			w.Write(append(good, make([]byte, logoMax)...))
+		case "/wide.png":
+			w.Write(squarePNG(t, logoSide+1))
+		case "/logo.svg":
+			w.Header().Set("Content-Type", "image/svg+xml")
+			w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>`))
+		case "/page":
+			w.Write([]byte("<html>not a picture</html>"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer site.Close()
+
+	e := newOAuthEnv(t)
+	e.srv.allowPrivateFetch = true // the "other site" is on this machine
+	ctx := context.Background()
+	if mime, data := e.srv.fetchLogo(ctx, site.URL+"/logo.png"); mime != "image/png" || !bytes.Equal(data, good) {
+		t.Errorf("good logo: %q, %d bytes", mime, len(data))
+	}
+	for _, p := range []string{"/big.png", "/wide.png", "/logo.svg", "/page", "/missing"} {
+		if mime, data := e.srv.fetchLogo(ctx, site.URL+p); mime != "" || data != nil {
+			t.Errorf("%s was kept: %q", p, mime)
+		}
+	}
+	if mime, _ := e.srv.fetchLogo(ctx, ""); mime != "" {
+		t.Error("no address, yet a logo")
+	}
+	// Private addresses are never contacted when the server is as it is in use.
+	e.srv.allowPrivateFetch = false
+	e.srv.resizeHTTP().CloseIdleConnections() // the check is made when connecting
+	before := hits
+	if mime, _ := e.srv.fetchLogo(ctx, site.URL+"/logo.png"); mime != "" || hits != before {
+		t.Errorf("a private address was fetched (%d hits)", hits-before)
+	}
+}
+
+func TestOAuthRegistrationSurvivesAnUnreachableLogo(t *testing.T) {
+	a := newAuthEnv(t)
+	// An https address on this machine is refused by the fetcher: no logo, still registered.
+	rec := a.do("POST", "/_oauth/register", `{"client_name":"Mardo","logo_uri":"https://127.0.0.1:9/logo.png","redirect_uris":["http://127.0.0.1:1/a"]}`, asJSON)
+	m := decode(t, rec)
+	if rec.Code != 201 {
+		t.Fatalf("%d %v", rec.Code, m)
+	}
+	expect(t, a.do("GET", "/_oauth/logo/"+m["client_id"].(string), ""), 404)
+}
+
+func TestOAuthApprovalPageShowsTheKeptLogo(t *testing.T) {
+	e := newOAuthEnv(t)
+	logo := squarePNG(t, 8)
+	c := &store.OAuthClient{ID: "wako_client_logo", Name: "Logo app", RedirectURI: "http://127.0.0.1:1/cb",
+		LogoURI: "https://tracker.example/logo.png", LogoType: "image/png", LogoData: logo}
+	if err := e.st.CreateOAuthClient(c); err != nil {
+		t.Fatal(err)
+	}
+	// It is served from this site, as the picture it is, and cannot run anything.
+	rec := e.do("GET", "/_oauth/logo/wako_client_logo", "")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" || !bytes.Equal(rec.Body.Bytes(), logo) ||
+		rec.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(rec.Header().Get("Cache-Control"), "max-age") {
+		t.Errorf("logo: %d %v", rec.Code, rec.Header())
+	}
+	expect(t, e.do("HEAD", "/_oauth/logo/wako_client_logo", ""), 200)
+	expect(t, e.do("POST", "/_oauth/logo/wako_client_logo", ""), 405)
+	expect(t, e.do("GET", "/_oauth/logo/nope", ""), 404)
+	// The client without one has none.
+	expect(t, e.do("GET", "/_oauth/logo/"+e.client, ""), 404)
+
+	// The approval page uses the kept copy, never the program's own address.
+	j := e.login("alice")
+	q := "client_id=wako_client_logo&redirect_uri=" + url.QueryEscape("http://127.0.0.1:1/cb") + "&response_type=code&code_challenge=" +
+		challengeOf(verifier) + "&code_challenge_method=S256&scope=read"
+	page := expect(t, e.do("GET", "/_oauth/authorize?"+q, "", withJar(j)), 200)
+	if !strings.Contains(page, `src="/_oauth/logo/wako_client_logo"`) || strings.Contains(page, "tracker.example") {
+		t.Errorf("approval page:\n%s", page)
+	}
+	q = strings.Replace(strings.Replace(q, "wako_client_logo", e.client, 1), "%2Fcb", "%2Fcallback", 1)
+	if page := expect(t, e.do("GET", "/_oauth/authorize?"+q, "", withJar(j)), 200); strings.Contains(page, "/_oauth/logo/") {
+		t.Error("a logo for a client without one")
+	}
 }

@@ -149,6 +149,10 @@ var catalogMigrations = []string{
 	);
 	CREATE INDEX oauth_grants_user ON oauth_grants(user_id);
 	CREATE INDEX oauth_grants_prev ON oauth_grants(prev_refresh_hash);`,
+	// A copy of a program's logo, fetched once when it registers, so the approval
+	// page shows it from this site and never loads anything from the program's.
+	`ALTER TABLE oauth_clients ADD COLUMN logo_type TEXT NOT NULL DEFAULT '';
+	ALTER TABLE oauth_clients ADD COLUMN logo_data BLOB;`,
 }
 
 // Open opens the catalog at dir/wako.db; spaces live under dir/spaces/.
