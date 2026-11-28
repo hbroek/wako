@@ -51,8 +51,8 @@ type Server struct {
 	TrustedProxies []netip.Prefix // whose X-Forwarded-* headers are believed; nil means loopback only
 	AllowedHosts   []string       // names served when sign-in is off, besides local ones
 
-	// OAuthRedirects are extra https addresses (exact) that a program may register
-	// as its redirect, beside the built-in ones for Claude (see oauthWebRedirects).
+	// OAuthRedirects are the https addresses (exact) that a program may register
+	// as its redirect; without them only addresses on this computer are allowed.
 	OAuthRedirects []string
 	PublicURL      string // scheme://host the site is reached at, for feed links; derived from the request if empty
 

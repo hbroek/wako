@@ -187,7 +187,7 @@ func TestOAuthAuthorizeRequest(t *testing.T) {
 	j := e.login("alice")
 	rec = e.do("GET", "/_oauth/authorize?"+good, "", withJar(j))
 	page := expect(t, rec, 200)
-	if !strings.Contains(page, "Connect Mardo") || !strings.Contains(page, "<strong>alice</strong>") || !strings.Contains(page, "127.0.0.1:9999") || !strings.Contains(page, "mardo.example") || !strings.Contains(page, `data-client-id="`+e.client+`"`) ||
+	if !strings.Contains(page, "Connect Mardo") || !strings.Contains(page, "<strong>alice</strong>") || !strings.Contains(page, "127.0.0.1:9999") || !strings.Contains(page, "mardo.example") || strings.Contains(page, "your own account at") || !strings.Contains(page, `data-client-id="`+e.client+`"`) ||
 		!strings.Contains(page, "read access only") || rec.Header().Get("Content-Security-Policy") == "" {
 		t.Errorf("approval page:\n%s", page)
 	}
@@ -587,12 +587,13 @@ func TestOAuthRegistrationOfAWebConnector(t *testing.T) {
 	reg := func(redirect string) int {
 		return a.do("POST", "/_oauth/register", `{"client_name":"Claude","redirect_uris":["`+redirect+`"],"token_endpoint_auth_method":"none"}`, asJSON).Code
 	}
-	// Claude's callbacks are accepted; any other https address is not.
+	// No web address is accepted until the server's owner lists it.
+	if c := reg(claudeCallback); c != 400 {
+		t.Errorf("claude.ai unlisted: %d", c)
+	}
+	a.srv.OAuthRedirects = []string{claudeCallback}
 	if c := reg(claudeCallback); c != 201 {
 		t.Errorf("claude.ai: %d", c)
-	}
-	if c := reg("https://claude.com/api/mcp/auth_callback"); c != 201 {
-		t.Errorf("claude.com: %d", c)
 	}
 	for _, bad := range []string{"https://evil.example/api/mcp/auth_callback", "https://claude.ai/other", "https://claude.ai/api/mcp/auth_callback?x=1",
 		"http://claude.ai/api/mcp/auth_callback", "https://claude.ai.evil.example/api/mcp/auth_callback"} {
@@ -600,7 +601,7 @@ func TestOAuthRegistrationOfAWebConnector(t *testing.T) {
 			t.Errorf("%s: %d", bad, c)
 		}
 	}
-	// The server's owner can add more, exactly.
+	// Several can be listed, each matched exactly.
 	a.srv.OAuthRedirects = []string{"https://chat.example/cb"}
 	if c := reg("https://chat.example/cb"); c != 201 {
 		t.Errorf("configured: %d", c)
@@ -616,13 +617,14 @@ func TestOAuthRegistrationOfAWebConnector(t *testing.T) {
 
 func TestOAuthSignInFromAWebConnectorAndUseOfMCP(t *testing.T) {
 	e := newOAuthEnv(t)
+	e.srv.OAuthRedirects = []string{claudeCallback}
 	rec := e.do("POST", "/_oauth/register", `{"client_name":"Claude","redirect_uris":["`+claudeCallback+`"],"token_endpoint_auth_method":"none","scope":"read write"}`, asJSON)
 	client := decode(t, rec)["client_id"].(string)
 	j := e.login("alice")
 	// The approval page says where the browser goes afterwards.
 	q := "client_id=" + client + "&redirect_uri=" + url.QueryEscape(claudeCallback) + "&response_type=code&code_challenge=" + challengeOf(verifier) +
 		"&code_challenge_method=S256&state=s1&scope=read+write&resource=" + url.QueryEscape("http://localhost:8888/_mcp")
-	if page := expect(t, e.do("GET", "/_oauth/authorize?"+q, "", withJar(j)), 200); !strings.Contains(page, "<strong>claude.ai</strong>") {
+	if page := expect(t, e.do("GET", "/_oauth/authorize?"+q, "", withJar(j)), 200); !strings.Contains(page, "<strong>claude.ai</strong>") || !strings.Contains(page, "your own account at claude.ai") {
 		t.Errorf("approval page:\n%s", page)
 	}
 	rec = e.do("POST", "/_oauth/authorize", `{"client_id":"`+client+`","redirect_uri":"`+claudeCallback+`","code_challenge":"`+challengeOf(verifier)+
@@ -637,6 +639,10 @@ func TestOAuthSignInFromAWebConnectorAndUseOfMCP(t *testing.T) {
 		t.Fatalf("token: %d %s", rec.Code, rec.Body.String())
 	}
 	access := decode(t, rec)["access_token"].(string)
+
+	// Taking the address off the list stops further sign-ins to it.
+	e.srv.OAuthRedirects = nil
+	expect(t, e.do("GET", "/_oauth/authorize?"+q, "", withJar(j)), 400)
 
 	// The MCP endpoint takes that token, and the tools act with alice's rights.
 	call := func(tok, body string) *httptest.ResponseRecorder {

@@ -231,26 +231,14 @@ func loopbackRedirect(raw string) (*url.URL, bool) {
 	return u, true
 }
 
-// oauthWebRedirects are the https addresses, besides this computer, that a
-// program may register: the callbacks of Claude's connectors, which sign in from
-// Anthropic's servers and so cannot use a local address. They are matched
-// exactly. Letting any site register any https address would let it ask people
-// for consent in wako's name, so more can only be added by the server's owner
-// (-oauth-redirects).
-var oauthWebRedirects = []string{
-	"https://claude.ai/api/mcp/auth_callback",
-	"https://claude.com/api/mcp/auth_callback",
-}
-
-// allowedRedirect reports whether raw may be registered as a redirect address.
+// allowedRedirect reports whether raw may be used as a redirect address: one on
+// this computer, or one the server's owner listed (-oauth-redirects). No web
+// address is allowed unless listed. Anyone may register a program, and a hosted
+// service's callback (Claude's, say) is shared by all of its users, so someone
+// else could start a sign-in there and ask a person here to approve it.
 func (s *Server) allowedRedirect(raw string) bool {
 	if _, ok := loopbackRedirect(raw); ok {
 		return true
-	}
-	for _, a := range oauthWebRedirects {
-		if raw == a {
-			return true
-		}
 	}
 	for _, a := range s.OAuthRedirects {
 		if raw == a {
@@ -508,6 +496,7 @@ func oauthParams(get func(string) string) oauthRequest {
 type oauthView struct {
 	ClientName, ClientURI, ClientHost, PolicyURI, LogoURI string
 	RedirectHost                                          string // where the browser is sent afterwards
+	Web                                                   bool   // that is a web service, not this computer
 	Request                                               oauthRequest
 	Write                                                 bool
 	Scope                                                 string
@@ -527,7 +516,7 @@ func (s *Server) oauthCheck(q oauthRequest) (c *store.OAuthClient, scope string,
 	if q.RedirectURI == "" {
 		q.RedirectURI = c.RedirectURI
 	}
-	if !sameRedirect(c.RedirectURI, q.RedirectURI) {
+	if !s.allowedRedirect(c.RedirectURI) || !sameRedirect(c.RedirectURI, q.RedirectURI) {
 		return nil, "", "The redirect address does not match the one the application registered.", ""
 	}
 	if q.ResponseType != "code" {
@@ -616,6 +605,8 @@ func (s *Server) oauthApprovePage(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.Parse(q.RedirectURI); err == nil {
 		view.RedirectHost = u.Host
 	}
+	_, local := loopbackRedirect(q.RedirectURI)
+	view.Web = !local
 	d.OAuth = view
 	w.Header().Set("Content-Security-Policy", pageCSP)
 	s.renderHTML(w, "oauth", d)

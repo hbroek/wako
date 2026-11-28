@@ -208,7 +208,8 @@
 {{define "oauth"}}{{template "top" .}}<main class="form oauth">
 <h1>{{if .OAuth.LogoURI}}<img src="{{.OAuth.LogoURI}}" alt="" width="48" height="48">{{end}}Connect {{.OAuth.ClientName}}</h1>
 <p class="hint">Unverified app: the name and picture are what the app says about itself. Check that you are sent to <strong>{{.OAuth.RedirectHost}}</strong>.</p>
-<p><strong>{{.OAuth.ClientName}}</strong>{{if .OAuth.ClientHost}} (<a href="{{.OAuth.ClientURI}}" rel="noopener noreferrer nofollow">{{.OAuth.ClientHost}}</a>){{end}} wants to act for <strong>{{.User}}</strong> on this site. It will be able to:</p>
+{{if .OAuth.Web}}<p class="warn"><strong>Only allow this if you just started connecting from your own account at {{.OAuth.RedirectHost}}.</strong> If someone sent you this link, choose Deny: allowing it could give their account your access.</p>
+{{end}}<p><strong>{{.OAuth.ClientName}}</strong>{{if .OAuth.ClientHost}} (<a href="{{.OAuth.ClientURI}}" rel="noopener noreferrer nofollow">{{.OAuth.ClientHost}}</a>){{end}} wants to act for <strong>{{.User}}</strong> on this site. It will be able to:</p>
 <ul>{{if .OAuth.Write}}<li>Read the pages you may read</li>
 <li>Create and change pages where you may. If you may only suggest changes, its changes are only suggestions.</li>{{else}}<li>Read the pages you may read</li>
 <li>Not change anything: you are giving it read access only</li>{{end}}</ul>

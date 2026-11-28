@@ -130,7 +130,7 @@ dialog.search-pane{max-width:40rem;width:calc(100% - 2rem);max-height:80vh;overf
 form.inline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.75rem 0}
 /* the approval page for a program that wants to sign in */
 .form.oauth{max-width:38rem;width:100%;margin:2rem auto 0} .oauth h1{display:flex;align-items:center;gap:.8rem;margin:.5rem 0 1rem} .oauth h1 img{border-radius:10px;object-fit:contain;flex:none}
-.oauth ul{list-style:disc;padding-left:1.4rem;margin:.5rem 0 1rem} .oauth li{margin:.25rem 0}
+.oauth .warn{border:1px solid var(--danger);border-radius:8px;padding:.6rem .8rem} .oauth ul{list-style:disc;padding-left:1.4rem;margin:.5rem 0 1rem} .oauth li{margin:.25rem 0}
 .oauth form{margin-top:1.2rem;display:flex;gap:1rem;align-items:center} button.big{padding:.5rem 1.6rem;border-radius:10px;font-size:1.05rem}
 button.linkbtn{background:none;border:0;color:var(--accent);text-decoration:underline;padding:.25rem}
 ul.plain{list-style:none;padding:0} ul.plain li{display:flex;gap:.5rem;align-items:center;padding:.2rem 0}
